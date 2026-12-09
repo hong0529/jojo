@@ -58,14 +58,22 @@
     }
 
     button:hover { background: #123e2a; }
+    button:disabled { opacity: 0.6; cursor: wait; }
 
-    .comments {
+    .comments, .classifier {
       margin-top: 2rem;
       padding-top: 1.5rem;
       border-top: 1px solid #d9e3da;
     }
 
-    .comments h2 { margin: 0; font-size: 1.375rem; }
+    .comments h2, .classifier h2 { margin: 0; font-size: 1.375rem; }
+    .classifier video {
+      width: 100%;
+      margin-top: 1rem;
+      border-radius: 0.625rem;
+    }
+    .classifier p[role="status"] { margin: 0.75rem 0 0; }
+    .classifier ul { margin-bottom: 0; padding-left: 1.5rem; }
   </style>
 </head>
 <body>
@@ -92,6 +100,16 @@
       <button type="submit">제휴 문의 보내기</button>
     </form>
 
+    <section class="classifier" aria-labelledby="classifier-heading">
+      <h2 id="classifier-heading">AI 환경 분류</h2>
+      <p>웹캠에 주변 환경을 비추면 AI가 분류 결과를 보여 줍니다.</p>
+      <button type="button" id="classifier-toggle">분류 시작</button>
+      <video id="classifier-preview" autoplay muted playsinline hidden aria-label="웹캠 미리보기"></video>
+      <p id="classifier-status" role="status"></p>
+      <ul id="classifier-results" aria-label="환경 분류 결과" hidden></ul>
+      <noscript>AI 환경 분류를 사용하려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+    </section>
+
     <section class="comments" id="comments" aria-labelledby="comments-heading">
       <h2 id="comments-heading">댓글</h2>
       <p>댓글은 공개되며, 작성하려면 GitHub 로그인이 필요합니다.</p>
@@ -104,5 +122,98 @@
       <noscript>댓글을 보려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
     </section>
   </main>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.7.4/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+  <script>
+    const modelBase = "https://teachablemachine.withgoogle.com/models/3ZEbWQHgF/";
+    const toggle = document.getElementById("classifier-toggle");
+    const preview = document.getElementById("classifier-preview");
+    const status = document.getElementById("classifier-status");
+    const results = document.getElementById("classifier-results");
+    const percent = new Intl.NumberFormat("ko", { style: "percent", maximumFractionDigits: 1 });
+    let model;
+    let activeRun;
+
+    function stopClassification(message = "") {
+      activeRun = undefined;
+      preview.srcObject?.getTracks().forEach(track => track.stop());
+      preview.srcObject = null;
+      preview.hidden = true;
+      results.hidden = true;
+      results.replaceChildren();
+      toggle.textContent = "분류 시작";
+      toggle.disabled = false;
+      status.textContent = message;
+    }
+
+    async function classify(run) {
+      if (activeRun !== run) return;
+
+      try {
+        const predictions = await model.predict(preview);
+        if (activeRun !== run) return;
+
+        results.replaceChildren(...predictions.map(({ className, probability }) => {
+          const item = document.createElement("li");
+          item.textContent = `${className} ${percent.format(probability)}`;
+          return item;
+        }));
+        results.hidden = false;
+        requestAnimationFrame(() => classify(run));
+      } catch {
+        if (activeRun === run) stopClassification("분류 중 문제가 생겼습니다. 다시 시작해 주세요.");
+      }
+    }
+
+    toggle.addEventListener("click", async () => {
+      if (activeRun) {
+        stopClassification("분류를 중지했습니다.");
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        status.textContent = "웹캠을 사용하려면 HTTPS 또는 localhost에서 페이지를 열어 주세요.";
+        return;
+      }
+
+      const run = {};
+      activeRun = run;
+      toggle.disabled = true;
+      status.textContent = "AI 모델을 불러오는 중입니다.";
+
+      try {
+        model ??= await window.tmImage.load(modelBase + "model.json", modelBase + "metadata.json");
+      } catch {
+        if (activeRun === run) stopClassification("AI 모델을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+        return;
+      }
+      if (activeRun !== run) return;
+
+      status.textContent = "브라우저에서 카메라 사용을 허용해 주세요.";
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        if (activeRun !== run) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+
+        preview.srcObject = stream;
+        await preview.play();
+        if (activeRun !== run) return;
+
+        preview.hidden = false;
+        toggle.textContent = "분류 중지";
+        toggle.disabled = false;
+        status.textContent = "환경을 분류하고 있습니다.";
+        requestAnimationFrame(() => classify(run));
+      } catch (error) {
+        if (activeRun !== run) return;
+        stopClassification(error.name === "NotAllowedError"
+          ? "카메라 사용이 허용되지 않았습니다. 브라우저의 카메라 권한을 확인해 주세요."
+          : "카메라를 열지 못했습니다. 카메라 연결을 확인하고 다시 시도해 주세요.");
+      }
+    });
+
+    window.addEventListener("pagehide", () => stopClassification());
+  </script>
 </body>
 </html>
