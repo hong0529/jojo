@@ -58,6 +58,14 @@
     }
 
     button:hover { background: #123e2a; }
+
+    .comments {
+      margin-top: 2rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #d9e3da;
+    }
+
+    .comments h2 { margin: 0; font-size: 1.375rem; }
   </style>
 </head>
 <body>
@@ -83,6 +91,18 @@
 
       <button type="submit">제휴 문의 보내기</button>
     </form>
+
+    <section class="comments" id="comments" aria-labelledby="comments-heading">
+      <h2 id="comments-heading">댓글</h2>
+      <p>댓글은 공개되며, 작성하려면 GitHub 로그인이 필요합니다.</p>
+      <script src="https://utteranc.es/client.js"
+              repo="hong0529/jojo"
+              issue-term="제휴 문의 페이지 댓글"
+              theme="github-light"
+              crossorigin="anonymous"
+              async></script>
+      <noscript>댓글을 보려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+    </section>
   </main>
 </body>
 </html>
